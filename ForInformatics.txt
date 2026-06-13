@@ -1,0 +1,1019 @@
+<script>
+import axios from 'axios';
+const socket = io('http://localhost:3001')
+import dayjs from 'dayjs'
+import { io } from "socket.io-client";
+axios.defaults.baseURL = "http://localhost:3000";
+export default {
+  data(){
+    return{
+      now:'',
+      sessionClient:"",
+      _idOP:'',
+      _id:'',
+      infoOpponent:[],
+      infoAcc:[],
+      messages:[],
+      users:[],
+      whoSearch:"",
+      wasFound:"",
+      topName:"",
+      topAvatar:"",
+      message:"",
+      hidden:true,
+      opacity:true,
+      animation:true,
+      hideTop:true,
+      noscroll:true,
+      CanvasRedProfile:false,
+      RedProfile:false,
+      ShowCanvas:false,
+      hideChat:true,
+      OnAnimation:false,
+      visibleEditMenu:false,
+      visibleSettingsMenu:false,
+      asNewName:"",
+      asNewSurName:"",
+      asNewMail:"",
+      asNewUserName:"",
+      asNewPassword:"",
+      infoSave:true,
+      needPassword:false, 
+      SecondPassword:"",
+      xmenu:"-500px",
+      ymenu:"-500px",
+      panel:false,
+      mesIndex:'',
+      mesIndexes:[],
+      editing:false,
+      mesEdIndex:'',
+      Editmes:'',
+      canEdit:true,
+      selectMod:false,
+    }
+  },
+methods: {
+  async Search(){
+let osint = await axios.get(`/search`, {
+  params:{
+    q:this.whoSearch,
+    id:this._id
+  }
+})
+this.wasFound = osint.data
+  },
+  getConnectionWS(){
+    socket.on(`messages${this._id}`, (data) => {
+      this.messages = data
+    })
+      socket.on(`loadUsers${this._id}`, (data) => {
+     this.users = data
+      })
+  },
+  async LoadChat(user){
+  this._idOP = user
+  let data = [user, this._id]
+socket.emit('loadChat', data)
+let infoOpponent = await axios.get(`/account`,{
+  params:{
+    id:user
+  }, // каждый раз доставать данные с бд очень умно
+})  
+this.infoOpponent = infoOpponent.data
+this.hideChat = false
+this.hideTop = false
+this.animation = false
+this.mesIndex = ''
+this.mesEdIndex = true
+this.editing = false
+this.mesEd = ''
+  },
+  async SendMessage() {
+  let data = [this._idOP, this._id, this.message]
+  await socket.emit(`SendMes`, data)
+  this.message = ""
+  if(this.whoSearch != ""){
+    this.whoSearch = ""
+  this.loadUsers()
+  this.LoadChat(this._idOP)
+}
+  },
+  async loadUsers(){
+    socket.emit(`getUsers`, this._id)
+  },
+  buttonExit(){
+      this.$router.push({
+        name:'login'
+      })
+  },
+   buttonEdit(){
+    if(this.visibleSettingsMenu){
+      this.clearCanvas()
+    }
+    this.visibleEditMenu = !this.visibleEditMenu
+  },
+  buttonSettings(){
+    if(this.visibleEditMenu) {
+      this.clearCanvas()
+    }
+    this.visibleSettingsMenu = !this.visibleSettingsMenu
+  },
+  clearCanvas(){
+    this.visibleEditMenu = false
+    this.visibleSettingsMenu = false
+  },
+  dontSaveInfo(){
+if(
+this.asNewName != this.infoAcc.name ||
+this.asNewSurName != this.infoAcc.surname ||
+this.asNewMail != this.infoAcc.mail ||
+this.asNewUserName != this.infoAcc.username ||
+this.asNewPassword != this.infoAcc.parol) {
+this.infoSave = "Вы не сохранили изменения"
+}
+else{
+  this.infoSave = true
+}
+if(this.asNewPassword != this.infoAcc.parol || this.asNewMail != this.infoAcc.mail){ this.needPassword = true}
+else{this.needPassword = false}
+  },
+  async saveInfo(){
+    if(this.asNewMail != this.infoAcc.mail){
+    let findAccount = await axios.get('/account/mail', {
+  params:{
+    mail:this.asNewMail,
+}})
+if(findAccount.data != ""){
+  this.infoSave = "Такая почта уже существует"
+return
+}
+  else{
+    console.log(this._id)
+let response = await axios.put(`/account/mail`, {
+  id:this._id,
+  mail:this.asNewMail,
+})
+this.infoSave = "Успешно"
+if(this.asNewMail != this.sessionClient) {
+  this.sessionClient = this.asNewMail}}
+}
+    let response = await axios.put(`/account`, {
+      id:this._id,
+      info:{name:this.asNewName, 
+        surName:this.asNewSurName, 
+        userName:this.asNewUserName,
+        password:this.asNewPassword,
+      }})
+    if(response.status == 200) {
+    this.infoSave = "Успешно"
+    }
+  this.getInfo()
+  },
+  async getInfo(){
+    let getMail = await axios.get(`/account`,{
+  params:{
+    id:this._id
+  }
+})
+    this.sessionClient = getMail.data.mail
+    this.loadUsers()// тут я понял что не стоит всё в mounted кидать
+    this.getConnectionWS()
+    this.infoAcc = getMail.data
+    this.backinfo()
+  },
+  backinfo(){
+  this.asNewName = this.infoAcc.name
+    this.asNewSurName = this.infoAcc.surname
+    this.asNewMail = this.infoAcc.mail
+    this.asNewUserName = this.infoAcc.username
+    this.asNewPassword = this.infoAcc.parol
+    this.SecondPassword = ""
+    this.needPassword = false
+    this.infoSave = true
+  },
+  CheckPassword(){
+    if (this.SecondPassword == this.infoAcc.parol){
+      this.saveInfo()
+    }
+    else{
+this.infoSave = 'Неправильный пароль'
+    }
+  },
+  async menu(event, index, who) {
+    this.panel = true
+    this.mesIndex = index
+    let x = event.x + 10
+    let y = event.y
+    if(event.y > window.innerHeight - 150){
+    y -= 100
+    }
+    if(who == "him"){
+      x -= 160
+      this.canEdit = false
+    }
+    else{
+      this.canEdit = true
+    }
+    this.ymenu = y + 'px'
+    this.xmenu = x + 'px'
+  },
+  dark(){
+this.ShowCanvas = false
+this.RedProfile = false
+this.clearCanvas()
+this.panel = false
+this.xmenu = '-500px'
+this.ymenu = '-500px'
+this.mesIndex = ''
+  },
+  async btndel(){
+  await axios.delete('/message', {
+    params:{
+      id:this._id,
+      idOP:this._idOP,
+      indexes:[this.mesIndex]
+    }})
+  },
+  btnEdit(){
+    this.editing = true
+    this.mesEdIndex = this.mesIndex
+    this.Editmes = this.messages[this.mesEdIndex].text
+  },
+  async editOver(){
+let response = await axios.put(`/chat`, {
+  index:this.mesEdIndex,
+  id:this._id,
+  idOP:this._idOP,
+  mes:this.Editmes
+})//это какой-то бред, пока я в app.put не поставил res.sendStatus дальше код не работал
+this.mesIndex = ''
+this.mesEdIndex = true
+this.editing = false
+this.mesEd = ''
+  },
+  editExit(){
+this.mesIndex = ''
+this.mesEdIndex = true
+this.editing = false
+this.mesEd = ''
+  },
+  CheckMes(index, who){
+    if(index+1 == this.messages.length){
+      return this.messages[index].who == who
+    }
+    else if(this.messages[index].who == who & this.messages[index+1].who != who){
+      return true
+    }
+  },
+  SelectMod(){
+    this.mesIndexes.push(this.mesIndex)
+    this.selectMod = true
+  }, 
+  select(index){
+if(this.mesIndexes.includes(index)){
+  this.mesIndexes.splice(this.mesIndexes.indexOf(index), 1)
+}
+else{
+  this.mesIndexes.push(index)
+}
+  },
+  cancelSelect(){
+this.mesIndexes = []
+this.selectMod = false
+  },
+  async delMessages(){
+  let response = await axios.delete('/message', {
+    params:{
+      id:this._id,
+      idOP:this._idOP,
+      indexes:this.mesIndexes
+    }})
+    this.cancelSelect()
+  },
+},
+mounted() {
+this._id = this.$route.params.id
+this.getInfo()
+  setTimeout(() => {
+      this.hidden = false
+    }, 200)
+    setTimeout(() => {
+      this.opacity = false
+    }, 1000)
+    setTimeout(() => {
+      this.noscroll = false
+    }, 3000)
+  setInterval(() => {
+  this.now = dayjs().format('HH:mm')
+}, 1000)
+},}
+</script>
+
+<template>
+  <div class="all">
+<div class="menu" :style="{'top':ymenu, 'left':xmenu}">
+<div class="item" @click="SelectMod(), dark()"><img src="/src/assets/answer.svg" alt="" class="itemimg">Выбрать</div>
+<div class="item" @click="btndel(), dark()"><img src="/src/assets/delete.svg" alt="" class="itemimg">Удалить</div>
+<!--<div class="item"@click="dark()"><img src="/src/assets/reply.svg" alt="" class="itemimg">Ответить</div>--> 
+<div class="item" @click="btnEdit(), dark()" v-if="canEdit"><img src="/src/assets/edit.svg" alt="" class="itemimg">Изменить</div>
+</div>
+  <div class="dark" @click="dark()" :class="{'opacityRed':RedProfile,'forpanel':panel}"></div>
+  <!--профиль-->
+<div class="offcanvas offcanvas-start redProfile" v-if="infoAcc" :class="{'show':ShowCanvas}"  id="offcanvasExample" aria-labelledby="offcanvasExampleLabel">
+  <span>{{now }}</span>
+<div class="avatarProfileV2">
+  <img :src="infoAcc.avatar" alt="" class="avatarProfile">
+</div>
+    <h5 class="offcanvas-title p-1" id="offcanvasExampleLabel" style="font-size:20px">
+      Здравствуйте, {{infoAcc.name}}
+    </h5>
+      <div class="offcanvas-header">
+  </div>
+  <div class="offcanvas-body redBTN scroll">
+    <div class="p-1 textEditBtn" @click="buttonEdit"><img src="../assets/iconEdit.svg" alt="" class="icons edit"><span class="textEdit p-1">Редакторовать профиль</span></div>
+    <hr class="line">
+    <!-- <div class="p-1 textEditBtn" @click="buttonSettings"><img src="../assets/iconSettings.svg" alt="" class="icons settings"><span class="textEdit p-1">Настройки</span></div>
+    <hr class="line"> -->
+    <div class="p-1 textEditBtn" @click="buttonExit"><img src="../assets/exit.png" alt="" class="icons exit"><span class="textEdit p-1">Выход</span></div>
+    <div>
+    </div>
+    </div>
+  </div>  
+  <!-- меню редактирования -->
+   <div class="offcanvas offcanvas-start editMenu" :class="{'showEditMenu':visibleEditMenu}" id="offcanvasExample" aria-labelledby="offcanvasExampleLabel">
+      <h3 class="offcanvas-header textHeader m-2">
+        Профиль
+      </h3>
+  <div class="offcanvas-body scroll" style="color:white" v-if="this.infoAcc">
+    <div class="input-group">Имя:<input type="text" class="form-control EditInput" v-model="this.asNewName" @input="dontSaveInfo()"   @keydown.esc="clearCanvas"></div>
+    <div class="input-group">Фамилия:<input type="text" class="form-control EditInput" v-model="this.asNewSurName" @input="dontSaveInfo()"  @keydown.esc="clearCanvas"></div>
+    <div class="input-group">Почта:<input type="text" class="form-control EditInput" v-model="this.asNewMail" @input="dontSaveInfo()"  @keydown.esc="clearCanvas"></div>
+    <div class="input-group">Username:<input type="text" class="form-control EditInput" v-model="this.asNewUserName" @input="dontSaveInfo()" @keydown.esc="clearCanvas"></div>
+        <div class="input-group">
+          <span v-if="needPassword">Новый пароль:</span>
+           <span v-else>Пароль:</span>
+           <input type="password" class="form-control EditInput" v-model="this.asNewPassword" @input="dontSaveInfo()" @keydown.esc="clearCanvas"></div>
+    <div class="input-group divPasInput" :class="{'hideParol':!needPassword}">Старый пароль:<input type="Password" class="form-control PasInput" v-model="this.SecondPassword" @input="dontSaveInfo()" @keypress.enter="CheckPassword()" ></div>
+    <div class="save">
+      <span class="btn btn-success rounded-4 m-1 p-1" v-if="this.infoSave != true & !this.needPassword" @click="saveInfo()" >Сохранить</span>
+      <span class="btn btn-secondary rounded-4 m-1 p-1" v-if="this.needPassword" @click="CheckPassword()">Проверить</span> <!--чё-то много у меня стилей было-->
+      <span class="btn btn-danger rounded-4 m-1 p-1 cancel" v-if="this.infoSave != true" @click="backinfo(), dontSaveInfo()">Отменить</span>
+    </div>
+<div class="m-2">
+  <div class="alert alert-success" role="alert" v-if="this.infoSave == 'Успешно'">
+    {{ infoSave }}
+  </div>
+  <div class="alert alert-info" role="alert" v-else-if="this.infoSave == 'Отправление'">
+    {{ infoSave }}
+  </div>
+    <div class="alert alert-warning" role="alert" v-else-if="this.infoSave != true"><!--это логика просто гов.. пушка-->
+      {{ infoSave }}
+  </div>
+</div>
+    </div>
+  </div>  
+  <!--Настройки -->
+  <div class="offcanvas offcanvas-start editMenu" :class="{'showEditMenu':visibleSettingsMenu}" id="offcanvasExample" aria-labelledby="offcanvasExampleLabel">
+      <h3 class="offcanvas-header textHeader m-2">
+        Настройки
+      </h3>
+  <div class="offcanvas-body scroll">
+
+    </div>
+  </div>  
+  <!--панелька-->
+<div class="row noscroll">
+  <div class="widthPanelki" :class="{'hidden':hidden}">
+  <div class="searchChat">
+  <div class="input-group p-0 flex-nowrap">
+    <button type="button" class="btn btnmenu fs-4" @click="this.ShowCanvas = !this.ShowCanvas, this.RedProfile =  !this.RedProfile">☰</button>
+    <input type="text" class="form-control rounded-4 search p-2" placeholder="Найти" aria-label="Найти" aria-describedby="button-addon2" v-model="whoSearch" @input="Search()" >
+  </div>
+</div>
+<!--чаты-->
+<div class="chats scroll" :class="{'noscroll':opacity}"  id="offcanvas" aria-labelledby="offcanvasLabel" >
+<div v-if="(whoSearch == '')" class="forChats" :class="{'opacity':opacity}">
+<div v-for="user in users" class="users p-1">
+  <div class="user" @click="LoadChat(user._id)" :class='{"userSelect":user._id == _idOP}'>
+    <img :src="user.avatar" alt="" class="avatar"> 
+    <span class="p-3">{{ user.name }}</span>
+  </div>
+    <hr class="line">
+</div>
+</div>
+<!-- поиск -->
+<div v-if="whoSearch">
+  <div class="flex-grow-1 forChats" >
+    <div class="users p-1" v-for="user in wasFound" @click="wasFound = '', whoSearch = ''">
+      <div class="userFound p-1 rounded-4" @click="LoadChat(user._id)"><!--я такой беру ctrl+c ctrl+v, и оно заработало, токо load chat поменял-->
+    <img :src="user.avatar" alt="" class="avatar">
+    <span class="p-3">{{ user.name }}</span>
+  </div>
+    </div>
+  </div>
+  <div v-if="wasFound == ''" class="nothing">ничего нет</div>
+</div>
+</div>
+ </div>
+ <div class="col notCanvas " :class="{'noscroll': noscroll}">
+    <img src="/src/assets/background.svg" alt="" class="background">
+  <div class="top rounded-4 m-2" :class="{'hideTop':hideTop}" v-if="!selectMod"> 
+    <img :src="infoOpponent.avatar" alt="" class="p-1 imgTop rounded-5" v-if="infoOpponent.avatar">
+    <span>{{ infoOpponent.name }}</span>
+  </div>
+  <div v-else class="selectMod">
+<button type="button" @click="delMessages()" class="btn btn-primary m-1">Удалить</button>
+<button type="button" @click="cancelSelect()" class="btn btn-primary m-1">Отменить</button>
+  </div>
+<div class="nobody" v-if="hideChat"><span class="nobodyText">Напишите кому-нибудь</span></div>
+ <div class="messages scroll">
+  <div :class="{'translate':editing}" style="transition:0.5s all">
+  <div v-for="(message, index) in messages" :class="{'RightMes': message.who == 'him'}" style="margin:0px;">
+    <span class="choice" v-if="message.who == 'you' & selectMod">
+    <img class="check" src="/src/assets/radioButtonUnchecked.svg" @click="select(index)" >
+    <img src="/src/assets/checkGreen.svg" class="checkTrue" @click="select(index)" v-if="mesIndexes.includes(index)">
+   </span>
+    <img :src="infoAcc.avatar" alt="" class="avatarChat" v-if="CheckMes(index,'you') & !selectMod">
+    <div v-else-if="!selectMod" style="width: 41px;height: 1px" class="d-inline-block"></div>
+<span class="message" :class="{'another': message.who == 'him', 'z':panel, 'notRoundYou':CheckMes(index,'you'), 'notRoundHim':CheckMes(index,'him'), 'roundTop':index == 0 || (messages[index-1].who != message.who)}" @contextmenu.prevent="menu($event, index, message.who)"> <!--event как в найтивном js -->
+  <div v-if="true" :class="{'Underline':index === mesEdIndex}">{{ message.text}}</div> 
+  <div v-if="message.time != undefined" >
+   <div class="time" v-if="message.time != undefined">
+    <span v-if="message.redTime">изменено </span>
+    <span data-toggle="tooltip" data-placement="top" :title="`${message.time[1]}.${message.time[0]}.${message.time[4]} ${ message.time[2] }:${ message.time[3] }`">{{ message.time[2] }}:{{ message.time[3] }}</span>
+  </div>
+</div>
+</span>
+   <img :src="infoOpponent.avatar" class="avatarChat avatarChatAnother" alt="" v-if="CheckMes(index, 'him') & !selectMod">
+   <div v-else-if="!selectMod" style="width: 41px; height: 1px;" class="d-inline-block"></div>
+   <span class="choice" v-if="message.who == 'him' & selectMod">
+   <img class="check" src="/src/assets/radioButtonUnchecked.svg" @click="select(index)" >
+   <img src="/src/assets/checkGreen.svg" class="checkTrue" @click="select(index)" v-if="mesIndexes.includes(index)">
+   </span>
+  </div>
+  </div>
+</div>
+<div class="SendMessage" :class="{'animation':animation}"> 
+  <div class="sendInfo" :class="{'translate':editing}" v-if="messages[mesEdIndex]">
+      <img style="height: 25px; padding:2px 8px;" src="/src/assets/edit-3a73a5.svg" alt="">
+      <div style="flex-direction: column; height: 40px;">
+      <div  style="font-size: 13px; color: #3a73a5; height: 20px;">Редактирование</div>
+      <div style="font-size: 15px;" class='Underline'>{{ messages[mesEdIndex].text }}</div>
+    </div>
+    <div class="exitEdit rounded-4" @click="editExit">×</div><!--400 строк стилей давят-->
+  </div>
+    <input type="text" class="form-control send rounded-0" placeholder="Сообщение" v-model="message" @keypress.enter="SendMessage" v-if="!editing">
+    <input type="text" class="form-control send rounded-0" placeholder="Сообщение" v-model="Editmes" @keypress.enter="editOver" v-if="editing"> 
+</div>
+</div> 
+</div>
+</div>
+<div class="notForPhone">Эта страница не адаптирована</div>
+</template>
+
+<style scoped>
+.selectMod{
+  background-color: #1c3852;
+  height:calc(40px + 0.5rem);/*для точности, там стоит же m-2 и bottom 0 */
+}
+.choice{
+position: relative;
+margin-right: 30px;
+margin-left: 5px;
+}
+.checkTrue{
+position: absolute;
+cursor: pointer;
+bottom: 0;
+}
+.check{
+position: absolute;
+cursor: pointer;
+bottom: 0;
+}
+.roundTop{
+  border-top-left-radius: 20px !important;
+  border-top-right-radius: 20px !important;  
+}
+.notRoundYou{
+  border-bottom-left-radius: 0px !important;
+}
+.notRoundHim{
+  border-bottom-right-radius: 0px !important;
+}
+.Underline{
+  text-decoration:underline;
+}
+.exitEdit{
+cursor: pointer;
+display: flex;
+align-items: center;
+justify-content: center;
+background-color: #2e3c49;
+width: 25px;
+height: 25px;
+font-size: 25px;
+padding-bottom:3px;
+padding-right: 0.5px;/*окак, чё-то нифига не центр с этими флексами*/
+margin:0px 5px;
+user-select: none;
+position:absolute;
+right:0
+}
+.translate{
+    transform: translateY(-40px);
+}
+.messages .translate{
+  transform: none !important;
+  padding-bottom:40px;
+}
+.sendInfo{
+  position: absolute;
+  align-items: center;
+  display: flex;
+  height: 40px;
+  background-color: #14283e;
+  width: 100%;
+  transition: transform 0.5s !important;
+  z-index: -1;
+}
+.z{
+  position: relative;
+  z-index: 3 !important;
+}
+.forpanel{
+  box-shadow: 0px 0px 30px #00000099;/*на этом моменте я вспомнил что тут 16 ричная система счисления */
+  z-index: 3;
+  opacity: 0;
+  position: absolute;
+  width: 100%;
+  height: 100%;
+}
+.itemimg{
+  height: 18px;
+  margin-bottom: 3px;
+  margin-right: 2px;
+}
+.item{
+  padding: 2px 6px;
+  padding-right: 45px;
+  user-select: none;
+  cursor: pointer;
+}
+.item:hover{
+ background-color: #ffffff13;
+}
+.menu{
+  padding: 7px 0px;
+  border-radius: 10px;
+  color: white;
+  background-color:rgba(0, 0, 0, 0.6);;
+  position: absolute;
+  z-index: 4;
+  backdrop-filter:blur(16px) ;/* у ютуба такой стиль спастил */
+}
+.background{
+  display: none;
+  width: 100%;
+  height: 100vh;
+  position: absolute;
+  z-index: -2;
+}
+.cancel{
+  margin:0px 5px;
+}
+.divPasInput{
+  margin: 5px 0px;
+  margin-bottom: 17px;/*на глаз */
+    opacity: 1;
+  transition: all 1s;
+  height: 30px;
+}
+.PasInput{
+  border: none 0px;
+  border-bottom:0.5px solid white ;
+  margin-left: 5px;
+  box-shadow: none;
+  color: white;
+  background-color: transparent;
+  transition: 0.1s;
+}
+.PasInput:focus{
+border-bottom:1.5px solid rgb(5, 6, 13) ;
+}
+.hideParol{
+  margin: 0;
+  opacity: 0;
+  height: 0px;
+  z-index: -3;
+}
+.nothing{
+  text-align: center;
+  height: 100%;
+  margin-top: 60px;
+}
+.userFound{
+  cursor: pointer;
+  background-color: #122435;
+  border: #050c12 1px solid;
+}
+.userFound:hover{
+  background-color: #1c3852;
+  border: #3a73a5 1px solid;
+}
+.userFound:active{
+  background-color: #122332;
+  border: #1b354c 1px solid
+}
+.time{
+  height: 10px;
+  text-align: end;
+  width: 100%;
+  color: rgb(210, 210, 210);
+  user-select: none;
+  font-size: 10px;
+  transform: translate(25px, -6px);
+}
+.saveBorder{
+  background-color: #081119;
+  transition: border 0.5s;
+   transition: background-color 0.5s;
+    cursor: pointer;
+}
+.saveBorder:hover{/* как по мне кайф анмация */
+  background-color: #547592;
+}
+.saveBorder:active{
+  transition: 0s;
+  background-color: #304353;
+}
+.save{
+  margin-top: 7px;
+  text-align: center;
+  user-select: none;
+}
+.EditInput{
+  display: block !important;
+  color: white;
+  background-color: #00000000;
+  border: none;
+  transition:border 0.1s;
+}
+.EditInput:focus{
+    box-shadow: inset 0 -2px 1px rgba(0, 0, 0, 0.487);
+}
+.widthPanelki{
+  position: relative;
+  width: 400px;
+  transition: 1s all;
+}
+.searchChat{
+  z-index: 1;
+  background-color: rgb(43, 49, 68) !important;
+  position: absolute;
+  width: 100%;
+}
+.textHeader{
+  color: white;
+  text-align: center;
+  display: block;
+}
+.showEditMenu{
+  z-index: 1050 !important;
+  opacity: 1 !important;
+  transform: translate(-50%, -50%) !important;
+}
+.editMenu{
+  z-index: -1;
+  display: flex;
+  width: 300px;
+  height: 80%;
+  border-radius: 10px;
+  border:#000102 solid 1px;
+  background-color:#0d1b2a ;
+  left: 50%;
+  top: 50%;
+  box-shadow: 1em 0em 2em #050c12;
+  transform: translate(0, -50%);
+  visibility: visible;
+  opacity: 0;
+  transition: opacity 0.3s, transform 0.3s;
+}
+.exit:hover{
+  transform: scaleX(0.5);
+  transition: 0.5s ease;
+}
+.edit:hover{
+rotate: -45deg;
+padding-bottom: 2px;
+padding-left: 2px;
+}
+.settings:hover{
+ rotate: 360deg;
+}
+.icons{
+  transition: 1s ease-in-out;
+  width: 1.3rem;
+  margin-right: 5px;
+  margin-bottom: 4px;
+}
+.textEdit{
+display: inline-block;
+user-select: none;
+cursor: pointer;
+}
+.textEditBtn{
+  transition: all 0.5s;
+  border-radius: 4px;
+  outline: rgb(78, 78, 78) solid 0px
+}
+.textEditBtn:hover{
+outline-offset: -2px;
+outline: whitesmoke solid 1.3px;/*чё-то с 1px кирво выглядит */
+}
+.textEditBtn:active{
+  transition: background-color 0s;
+  background-color: #00000050;/*в devtools-ах увидел про прозрачность*/
+}
+.redBTN{
+  font-size: 1rem;
+  padding: 1px;
+}
+.avatarProfile{
+  border-radius: 50px;
+  width: 50px;
+  height: 50px;
+}
+.avatarProfileV2{
+  padding-top: 10px ;
+display: flex;
+justify-content: center;
+}
+.opacityRed{
+  display: block !important;
+  opacity: 0.5 !important;
+  z-index: 2 !important;
+}
+.dark{
+  transition: opacity 1s, transform 1s;
+  opacity: 0;
+  background-color: black;
+  position: absolute;
+  width: 100%;
+  height: 100%;
+}
+.redProfile{
+  transition: all 0.3s;
+  font-size: 10px;
+  color: white;
+  background-color: #303153;
+  width: 300px;
+  border: none;
+  box-shadow: 1em 0em 2em #050c12;
+}
+.offcanvas-title{
+  padding-left: 5px;
+  text-align: center;
+}
+.all{
+  overflow-x: hidden;
+}
+@media (max-width:550px) {
+  .all{
+    display: none !important;
+  }
+  .notForPhone{
+    background-color: white;
+    color: #000000 !important;
+    display: flex !important;
+  }
+}
+ @media (max-width:1000px) {
+.widthPanelki{
+  width: 40%;
+}
+ }
+.forChats{
+  margin-top: 45px;
+  transition: opacity 1s  ;
+}
+.offcanvas-header{
+  padding-top:0 ;
+}
+.btnmenu{
+  border: none;
+  color: rgb(95, 109, 160);
+  transition: 0s;
+  z-index: 1;
+}
+.btnmenu:active{
+  color: rgb(28, 32, 46);
+}
+.search{
+  z-index: 1;
+  margin: 8px !important;
+  height: 30px;
+  border: none;              
+  background-color: #0d1b2a;          
+  color: #e0e6ed;   
+  min-width: 0px;
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.1), 0 2px 4px rgba(106, 111, 117, .08);
+}
+.search:focus {
+  box-shadow:none;
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, .16), 0 2px 4px rgba(106, 111, 117, .08);
+}
+.input-group{
+  align-items: center;
+}
+.avatar{
+  width: 50px;
+border-radius: 100%;
+}
+.avatarChat{
+margin:0px 5px;/*чтобы картинка не ломалась*/
+height: 32px;
+border-radius: 100%;
+}
+.avatarChatAnother{
+  margin-right: 0px;
+  margin-left: 5px;
+}
+.usersFound{
+  user-select: none;
+  background-color: #050c12;
+}
+.users{
+  user-select: none;
+}
+
+.user{
+  height: 70px;
+  transition: 0.29s;/*я думаю норм */
+  border-radius: 5px;
+  outline: 0px rgb(78, 78, 78) solid;
+  padding: 5px;
+  cursor: pointer;
+}
+.userSelect{
+  background-color:rgb(60, 68, 95);
+}
+.user:hover{
+  outline-offset: -2px;
+  outline: 1.3px rgb(211, 211, 211) solid;
+}
+.user:active{
+  background-color: rgb(31, 35, 48);
+}
+.line{
+  margin: 4px;
+}
+
+.row{
+  padding: 0;
+overflow: unset;
+  --bs-gutter-x:0;
+  position: relative;
+  height: 100vh;/*дипсик не в простое, 100% от мониора*/
+}
+.chats{
+  overflow-y: auto;
+  position: relative;
+  height: 100vh;
+  transition: width 1s ease;
+  background-color: rgb(43, 49, 68);
+  color: white;
+}
+
+.messages{
+  scroll-behavior: smooth !important;
+  color: white;
+  overflow-y: auto !important;
+  overflow-x:hidden ;
+  height: calc(100vh - 90px);
+  width: 100%;
+  display: flex;
+  flex-direction: column-reverse;
+  transition: 0.5s all;
+}
+.message{
+word-break: break-all;
+font-size: 17px;
+background-color: #2b5278;
+border-radius: 5px 20px 20px 5px;
+display: inline-block;
+max-width: 300px;
+padding: 4px 6px;
+padding-bottom: 0px;
+padding-right:35px;
+box-shadow: 0px 0px 30px #00000099;
+}
+.another{
+text-align: left;
+background-color: #1f2c33;
+border-radius: 20px 7px 7px 20px;
+  }
+.RightMes{
+text-align: end;
+}
+.hidden{
+width: 0px !important;
+}
+.opacity{
+opacity: 0;
+}
+
+.send:focus{
+  box-shadow: none;
+}
+.notCanvas{
+  position: relative;
+  height: 100%;
+  background-color: #0e1621;
+}
+.sendbtn{
+  background-color: #41648a;
+  user-select: none;
+  cursor: pointer;
+  color: white;
+  border-color: #41648a;
+  margin-right: 2px;
+}
+.sendbtn:hover{
+  background-color:#304d6c ;
+  border-color:#304d6c ;
+}
+.sendbtn:active{
+  background-color:#253b54 ;
+  border-color:#253b54 ;
+}
+.animation{
+  transform: none;
+}
+.send{
+  border-color:#14283e ;              
+  background-color: #14283e;          
+  color: #e0e6ed;
+  height: 41px;/*один грёбанный пиксель снизу😭😭😭 */
+}
+
+.imgTop{
+  height: 40px;
+}
+.top{ 
+  margin-bottom: 0px !important;
+  color: white;
+  position: relative;
+  height: 40px;
+  background-color: #e0e6ed;
+  display: block;
+  background-color: #102132;
+  transition: transform 1s;
+  z-index: 1;
+  border: rgb(13, 15, 30) solid 1px;
+}/*не люблю css(потому что я в нём нуб) особенно выравнивание*/
+.SendMessage{
+  width: 100%;
+  color: white;
+  position: relative;
+  background-color: #e0e6ed;
+  display: block;
+  background-color: transparent;
+  z-index: 1;
+}
+.hideTop{
+  transform: translateY(-120%);
+}
+.nobody{
+  position: relative;
+  z-index: 0;
+  color: white;
+  height: 100%;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+}
+.nobodyText{
+  background-color: #102132;
+  padding: 1px 5px;
+  border-radius: 60px;
+  user-select: none;
+}
+.noscroll{
+ overflow: hidden;
+}
+.notForPhone{
+  display: none;
+  color: white;
+  align-items: center;
+  height: 100vh;
+  justify-content: center;
+}
+.scroll::-webkit-scrollbar { /*и снова дипсик, просто к сведению */
+  width: 7px;
+  }
+.scroll::-webkit-scrollbar-thumb{
+  background: #2d3c4b;
+  border-radius: 5px;
+}
+</style><!--не много стилей🩻-->

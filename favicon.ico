@@ -1,0 +1,253 @@
+let express = require(`express`);
+let app = express();
+let cors = require('cors')
+let {Server} = require("socket.io")
+let io = new Server(3001, {
+  cors: {} // не забываем про cors политику
+});
+let port = 3000;
+app.listen(port, async function () {
+    console.log(`Сервер запущен: http://localhost:${port}`)
+});
+async function getChat(user) {
+let chatUser = await Chat.findOne({chat:user})
+let acID = Object.keys(chatUser.chats)
+let users = await Account.find({_id:acID})
+return users
+}
+// Настройка БД
+let mongoose = require('mongoose');
+mongoose.connect('mongodb://127.0.0.1:27017/messenger');
+
+app.use(cors())
+app.use(express.json())
+app.use(express.static('public'));
+//реалтайм пушка
+io.on("connection", (socket) => {
+socket.on(`loadChat`, async (data) => {
+    let op = data[0]
+    let user = data[1]
+    let messages = await Chat.findOne({chat:user})
+    let messagesOp = await Chat.findOne({chat:op})
+    io.emit(`messages${user}`, messages.chats[op])
+    if(!messagesOp) {return}
+    io.emit(`messages${op}`, messagesOp.chats[user])
+})
+socket.on(`SendMes`, async (data) =>{
+    try {
+let op = data[0]
+let user = data[1]
+let mes = data[2]
+let chatUser = await Chat.findOne({chat:user})
+let chatOp = await Chat.findOne({chat:op})
+if(!chatUser.chats[op]) {
+    chatUser.chats[op] = [{'who':'you', 'text':mes, time}]
+    chatOp.chats[user] = [{'who':'him', 'text':mes, time}]
+    chatUser.markModified('chats')
+    chatOp.markModified('chats')
+    await chatUser.save()
+    await chatOp.save()
+io.emit(`loadUsers${user}`, await getChat(user))
+io.emit(`loadUsers${op}`, await getChat(op))
+io.emit(`messages${user}`, chatUser.chats[op])
+    return
+}
+chatUser.chats[op].push({'who':'you', 'text':mes, time})
+chatUser.markModified('chats'), //ну тут без нейронки никак
+await chatUser.save()
+io.emit(`messages${user}`, chatUser.chats[op])
+if(!chatOp) {
+    return
+}
+chatOp.chats[user].push({'who':'him', 'text':mes, time})
+chatOp.markModified('chats'), //ну тут без нейронки никак
+await chatOp.save()
+io.emit(`messages${op}`, chatOp.chats[user])
+} catch (error) {
+        console.error(501)
+    }
+})
+socket.on(`getUsers`, async (data) =>{
+try{
+io.emit(`loadUsers${data}`, await getChat(data))}
+catch{
+    console.log("Перезайди")
+}
+})
+})
+
+
+let schema = new mongoose.Schema({
+mail:{type:String,
+    required:true
+},
+name:String,
+surname:String,
+parol:String,
+username:String,
+avatar:String,
+}, { 
+    timestamps: true 
+});
+
+let Account = mongoose.model('account', schema);
+
+
+let schemachat = new mongoose.Schema({
+chats:Object,
+chat:String,
+});
+
+let Chat = mongoose.model('chat', schemachat);
+// Роуты
+
+app.get(`/accounts/inter`, async function (req, res) {
+let mail = req.query.mail
+let parol = req.query.parol
+let data = await Account.find({parol:parol, mail:mail})
+res.send(data)
+})
+app.get(`/account/mail`, async function (req, res) {
+    let mail = req.query.mail
+    let ac = await Account.findOne({mail:mail})
+    res.send(ac)
+})
+app.get(`/account`, async function (req, res) {
+    let id = req.query.id
+    let ac = await Account.findOne({_id:id})
+    res.send(ac)
+})
+app.get(`/chat`, async function (req, res) {
+    let id = req.query.id 
+    let accounts = await Chat.findOne({chat:id})
+    res.send(accounts)
+})
+app.get(`/accounts`, async function (req, res) {
+    let ids = req.query.ids
+    let users = await Account.find({_id:ids})
+    res.send(users)
+})
+app.get(`/search`, async function (req, res) {
+  let params = req.query.q  
+  let id = req.query.id
+  let info = await Account.findOne({_id:id})
+  let name = info.name
+  let surname = info.surname
+  let username = info.username
+  let mail = info.mail
+  if(params < 1) {
+    return
+  }
+ let found = await Account.find({$or : [{name:params},
+     {surname:params},
+      {username:params},
+       {mail:params}]}).limit(15)
+ res.send(found)
+})
+app.post(`/accounts`, async function (req, res) {
+    let name = req.body.name
+    let surname = req.body.surname
+    let parol = req.body.parol
+    let mail = req.body.mail
+    let account = new Account({
+        name:name,
+        surname:surname,
+        parol:parol,
+        mail:mail,
+        username:"",
+        avatar:"/src/assets/default.jpg",
+    })
+await account.save()
+let _id = await Account.findOne({mail:mail})   
+    let chat = new Chat({
+        chat:_id._id,
+        chats:{
+            '69fcc029d3753f229543af7c':[
+                {who:"him", text:"Hi in Kilogramm"}
+            ]
+        }
+    })
+ await chat.save()
+ res.sendStatus(200)
+})
+app.put(`/account`, async function (req, res) {
+    let id = req.body.id
+    let info = req.body.info
+    let account = await Account.findOne({_id:id})
+    account.name = info.name
+    account.surname = info.surName
+    account.username = info.userName
+    account.parol = info.password
+//я знаю что можно эти 4 строки превратить в одну, но я не знаю как
+    await account.save()
+    res.sendStatus(200)
+})
+app.put(`/account/mail`, async function (req, res) {
+let id = req.body.id
+let Mail = req.body.mail
+let ac = await Account.findOne({_id:id})
+ac.mail = Mail
+await ac.save()
+res.sendStatus(200)
+})
+app.put(`/chat`, async function (req, res) {
+    try{
+    let indexMes = req.body.index
+    let newMes = req.body.mes
+    let id = req.body.id
+    let op = req.body.idOP
+    let chat = await Chat.findOne({chat:id})
+    let chatOP = await Chat.findOne({chat:op})
+    chat.chats[op][indexMes].text = newMes
+    chat.chats[op][indexMes].redTime = time
+    chat.markModified('chats')
+    await chat.save()
+    io.emit(`messages${id}`, chat.chats[op])
+    res.sendStatus(200)
+    chatOP.chats[id][indexMes].text = newMes
+    chatOP.chats[id][indexMes].redTime = time
+    chatOP.markModified('chats')
+    await chatOP.save()
+    io.emit(`messages${op}`, chatOP.chats[id])}
+    catch{
+        res.sendStatus(501)
+    }
+})
+app.delete(`/message`, async function (req, res) {
+let _id = req.query.id
+let _idOP = req.query.idOP
+let indexes = req.query.indexes.sort((a,b) => b - a) //чуток с помощью
+let chatUser = await Chat.findOne({chat:_id})
+let chatOP = await Chat.findOne({chat:_idOP})
+
+for(let i = indexes.length - 1; i >= 0; i--){
+chatUser.chats[_idOP].splice(indexes[i], 1)
+}
+chatUser.markModified('chats')
+await chatUser.save()
+io.emit(`messages${_id}`, chatUser.chats[_idOP])
+res.sendStatus(201)
+if(!chatOP) {return} //для избранного сделал
+for(let i = indexes.length - 1; i >= 0; i--){
+chatOP.chats[_id].splice(indexes[i], 1)
+}
+chatOP.markModified('chats')
+await chatOP.save()
+io.emit(`messages${_idOP}`, chatOP.chats[_id])
+})
+let time = []
+setInterval(() => {
+let month = String(new Date().getMonth() + 1)
+let date = String(new Date().getDate())
+let hours = String(new Date().getUTCHours() + 3)
+let minuts = String(new Date().getUTCMinutes())
+let year = String(new Date().getUTCFullYear())
+if(month.length <= 1){ month = "0" + month}
+if(date.length <= 1){date = "0" + date}
+if(hours.length <= 1){ hours = '0' + hours}
+if(minuts.length <= 1){minuts = '0' + minuts}
+time = [month, date, hours, minuts, year]
+if(time[2] > 23){
+    time[2] = String("0" + Number(time[2]) % 24) //из питона знаю, хотя и с - можно
+    time[1] += 1
+}}, 1000)

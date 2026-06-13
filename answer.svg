@@ -1,0 +1,21 @@
+<script>
+import axios from 'axios'
+import { RouterView } from 'vue-router';
+// Код компонента
+export default {
+	components:{
+RouterView
+	},
+	data() {
+
+	},
+}
+</script>
+
+<template>
+<router-view ></router-view>
+</template>
+
+<style>
+
+</style>
